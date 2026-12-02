@@ -1,35 +1,38 @@
+from threading import Lock
+
 import grpc
 
 import greeter_pb2_grpc
-from helper import serve, get_request_id_from_upstream_metadata
+from Constants import SERVICE_C_PORT, SERVICE_D_PORT
+from helper import serve
 
 
 class ServiceC(greeter_pb2_grpc.GreeterServicer):
+    service_name = "Service C"
+
     def __init__(self):
+        self.lock = Lock()
         self.call_count = 0
-        self.downstream_channel = grpc.insecure_channel("localhost:50054")
+        self.downstream_channel = grpc.insecure_channel(f"localhost:{SERVICE_D_PORT}")
         self.downstream_stub = greeter_pb2_grpc.GreeterStub(self.downstream_channel)
 
     def SayHello(self, request, context):
-        self.call_count += 1
-        request_id = get_request_id_from_upstream_metadata(context)
-        print(
-            f"Service C received request #{self.call_count}, "
-            f"request_id={request_id}"
-        )
-        outgoing_metadata = [("x-request-id", request_id)]
+        with self.lock:
+            self.call_count += 1
+            request_count = self.call_count
+        print(f"{self.service_name} received request #{request_count}")
         last_error = None
         for attempt_count in range(1, 4):
             try:
-                response = self.downstream_stub.SayHello(request, metadata = outgoing_metadata)
+                response = self.downstream_stub.SayHello(request)
                 return response
             except grpc.RpcError as error:
                 last_error = error
-                print(f"Service C's attempt {attempt_count} to D failed")
+                print(f"{self.service_name}'s attempt {attempt_count} to D failed")
         context.abort(
             last_error.code(),
             f"Service D failed after retries: {last_error.details()}"
         )
 
 if __name__ == "__main__":
-    serve(ServiceC(), 50053,"Service C")
+    serve(ServiceC(), SERVICE_C_PORT)

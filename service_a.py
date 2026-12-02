@@ -1,33 +1,38 @@
+from threading import Lock
+
 import grpc
 
 import greeter_pb2_grpc
-from Constants import SERVICE_MAX_ATTEMPTS
-from helper import serve, get_request_id_from_upstream_metadata
+from Constants import SERVICE_A_PORT, SERVICE_B_PORT, SERVICE_MAX_ATTEMPTS
+from helper import serve
+from middleware.inbound_interceptor import InboundInterceptor
+from middleware.outbound_interceptor import OutboundInterceptor
 
 
 class ServiceA(greeter_pb2_grpc.GreeterServicer):
-    def __init__(self):
+    service_name = "Service A"
+
+    def __init__(self, outbound_interceptor):
         # for aggregate calls reaching this service
+        self.lock = Lock()
         self.call_count = 0
-        self.downstream_channel = grpc.insecure_channel("localhost:50052")
+        channel = grpc.insecure_channel(f"localhost:{SERVICE_B_PORT}")
+        self.downstream_channel = grpc.intercept_channel(channel, outbound_interceptor)
         self.downstream_stub =  greeter_pb2_grpc.GreeterStub(self.downstream_channel)
 
     def SayHello(self, request, context):
-        self.call_count += 1
-        request_id = get_request_id_from_upstream_metadata(context)
-        print(
-            f"Service A received request #{self.call_count}, "
-            f"request_id={request_id}"
-        )
-        outgoing_metadata = [("x-request-id", request_id)]
+        with self.lock:
+            self.call_count += 1
+            request_count = self.call_count
+        print(f"{self.service_name} received request #{request_count}")
         last_error = None
         for attempt_count in range(1, SERVICE_MAX_ATTEMPTS + 1):
             try:
-                response = self.downstream_stub.SayHello(request, metadata = outgoing_metadata)
+                response = self.downstream_stub.SayHello(request)
                 return response
             except grpc.RpcError as error:
                 last_error = error
-                print(f"Service A's attempt {attempt_count} to B failed")
+                print(f"{self.service_name}'s attempt {attempt_count} to B failed")
         context.abort(
             last_error.code(),
             # just propagating the error details set by B
@@ -35,4 +40,8 @@ class ServiceA(greeter_pb2_grpc.GreeterServicer):
         )
 
 if __name__ == "__main__":
-    serve(ServiceA(), 50051,"Service A")
+    request_tracker = {}
+    # Initiliazing specific inbound and outbound interceptors/middleware
+    inbound_interceptor = InboundInterceptor(request_tracker, ServiceA.service_name)
+    outbound_interceptor = OutboundInterceptor(request_tracker)
+    serve(ServiceA(outbound_interceptor), SERVICE_A_PORT, interceptors=(inbound_interceptor,))

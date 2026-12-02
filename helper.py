@@ -1,21 +1,15 @@
 from concurrent import futures
-from uuid import uuid4
 
 import grpc
 
 import greeter_pb2_grpc
+from ingress_egress import IngressLog
 
 
-def get_request_id_from_upstream_metadata(context):
-    for key, value in context.invocation_metadata():
-        if key == "x-request-id":
-            return value
-    return str(uuid4())
-
-
-def serve(servicer, port, service_name):
+def serve(servicer, port, interceptors=()):
     server = grpc.server(
-        futures.ThreadPoolExecutor(max_workers=10)
+        futures.ThreadPoolExecutor(max_workers=10),
+        interceptors=interceptors
     )
 
     greeter_pb2_grpc.add_GreeterServicer_to_server(
@@ -26,5 +20,12 @@ def serve(servicer, port, service_name):
     server.add_insecure_port(f"[::]:{port}")
     server.start()
 
-    print(f"{service_name} listening on port {port}")
+    print(f"{servicer.service_name} listening on port {port}")
     server.wait_for_termination()
+
+
+def create_ingress_log_entry(service, procedure):
+    return IngressLog(
+        service=service,
+        procedure=procedure
+    )

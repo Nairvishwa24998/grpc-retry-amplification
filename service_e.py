@@ -1,17 +1,24 @@
+from threading import Lock
+
 import grpc
 
 import greeter_pb2_grpc
-from helper import serve, get_request_id_from_upstream_metadata
+from Constants import SERVICE_E_PORT
+from helper import serve
 
 
 class ServiceE(greeter_pb2_grpc.GreeterServicer):
+    service_name = "Service E"
+
     def __init__(self):
+        self.lock = Lock()
         self.call_count = 0
 
     def SayHello(self, request, context):
-        self.call_count += 1
-        request_id = get_request_id_from_upstream_metadata(context)
-        print(f"Service E received request #{self.call_count}, request_id={request_id}")
+        with self.lock:
+            self.call_count += 1
+            request_count = self.call_count
+        print(f"{self.service_name} received request #{request_count}")
         context.abort(
             grpc.StatusCode.INTERNAL,
             "simulated failure"
@@ -19,4 +26,4 @@ class ServiceE(greeter_pb2_grpc.GreeterServicer):
 
 
 if __name__ == "__main__":
-    serve(ServiceE(), 50055,"Service E")
+    serve(ServiceE(), SERVICE_E_PORT)

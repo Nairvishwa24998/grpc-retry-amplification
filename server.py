@@ -4,6 +4,7 @@ import grpc
 
 import greeter_pb2
 import greeter_pb2_grpc
+from Constants import SERVICE_A_PORT
 
 call_count = 0
 
@@ -33,9 +34,9 @@ greeter_pb2_grpc.add_GreeterServicer_to_server(
     server
 )
 
-server.add_insecure_port("[::]:50051")
+server.add_insecure_port(f"[::]:{SERVICE_A_PORT}")
 server.start()
 
-print("Server listening on port 50051")
+print(f"Server listening on port {SERVICE_A_PORT}")
 
 server.wait_for_termination()
