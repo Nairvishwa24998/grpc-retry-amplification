@@ -13,4 +13,5 @@ class EgressLog:
 class IngressLog:
     service: str
     procedure: str
+    errored: bool
     outbound_calls: list[EgressLog] = field(default_factory=list)

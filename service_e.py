@@ -5,6 +5,7 @@ import grpc
 import greeter_pb2_grpc
 from Constants import SERVICE_E_PORT
 from helper import serve
+from middleware.inbound_interceptor import InboundInterceptor
 
 
 class ServiceE(greeter_pb2_grpc.GreeterServicer):
@@ -26,4 +27,6 @@ class ServiceE(greeter_pb2_grpc.GreeterServicer):
 
 
 if __name__ == "__main__":
-    serve(ServiceE(), SERVICE_E_PORT)
+    request_tracker = {}
+    inbound_interceptor = InboundInterceptor(request_tracker, ServiceE.service_name)
+    serve(ServiceE(), SERVICE_E_PORT, interceptors=(inbound_interceptor,))

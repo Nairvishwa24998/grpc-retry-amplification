@@ -3,7 +3,7 @@ from concurrent import futures
 import grpc
 
 import greeter_pb2_grpc
-from ingress_egress import IngressLog
+from ingress_egress import IngressLog, EgressLog
 
 
 def serve(servicer, port, interceptors=()):
@@ -28,4 +28,12 @@ def create_ingress_log_entry(service, procedure):
     return IngressLog(
         service=service,
         procedure=procedure
+    )
+
+
+def create_egress_log_entry(service, procedure, failed):
+    return EgressLog(
+        service=service,
+        procedure=procedure,
+        failed=failed
     )
