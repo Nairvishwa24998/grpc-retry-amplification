@@ -19,10 +19,17 @@ class Retry_Interceptor(grpc.UnaryUnaryClientInterceptor):
             if outcome.code() == grpc.StatusCode.OK:
                 return final_outcome
             else:
+                trailers = dict(outcome.trailing_metadata() or ())
+                claim = trailers.get("x-error-claim")
+                # downstream doesnt claim, so dont retry to prevent retry storm
+                if claim == "false":
+                    return final_outcome
+                # if true or not set proceed with retries if available
                 if attempt == max_attempts:
                     print(f"Attempt {attempt} failed with status: {outcome.code()}. Exhausted all {max_attempts} attempts to Service {self.down_stream_service_name}.")
                 else:
                     print(f"Attempt {attempt} failed with status: {outcome.code()}. Retrying...")
+        # we only reach here is error claim from downstream was true or not set, either way we set it to false to prevent retry storm in upstream
         return final_outcome
 
 
