@@ -14,23 +14,28 @@ class InboundInterceptor(grpc.ServerInterceptor):
         self.trial_counts = trial_counts
 
     def _error_claim(self, ingress_log):
-        has_unknown_failure = False
+        claim = "true"
         for call in ingress_log.outbound_calls:
             if not call.failed:
                 continue
+
             edge = (ingress_log.service, ingress_log.procedure, call.service, call.procedure)
             both_failed, downstream_failed = self.trial_counts.get(edge, (0, 0))
-            if not downstream_failed:
-                has_unknown_failure = True
+            # This call failed, but we have no past failures for this dependency.
+            # Mark it unknown and keep checking the other calls
+            if downstream_failed == 0:
+                claim = None
                 continue
 
             failure_ratio = both_failed / downstream_failed
+            # Downsstream is most likely a fail-close so current failure can be attributed to it. So set false for current service
             if failure_ratio >= FAIL_CLOSE_THRESHOLD:
                 return "false"
+            # We only enter here if failure ratio is less fail_close threshold
+            # so bottom check checks if its in between the range where we set unknown like uber
             if failure_ratio > FAIL_OPEN_THRESHOLD:
-                has_unknown_failure = True
-
-        return None if has_unknown_failure else "true"
+                claim = None
+        return claim
 
     def intercept_service(self, continuation, handler_call_details):
         # In inbound continuation either invokes the next interceptor in the chain or, if the last interceptor fetches the correspond rpc method handler
@@ -62,5 +67,6 @@ class InboundInterceptor(grpc.ServerInterceptor):
             finally:
                 print(f"Inbound request {request_id}: {ingress_log}")
                 current_request_id.reset(token)
+
         return grpc.unary_unary_rpc_method_handler(enricher, request_deserializer=handler.request_deserializer,
                                                    response_serializer=handler.response_serializer)
